@@ -24,20 +24,29 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Extract and locate Android project
+      - name: Locate or extract Android project
         run: |
-          if [ -f "AlHawary_Fresh_Android_Project.zip" ]; then
-            mkdir -p extracted/AlHawaryFresh
-            unzip -q -o AlHawary_Fresh_Android_Project.zip -d extracted/AlHawaryFresh
+          echo "=== Repo root ==="
+          ls -la
+          ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
+          if [ -n "$ZIP_FILE" ]; then
+            echo "Found zip: $ZIP_FILE"
+            mkdir -p extracted_project
+            unzip -q -o "$ZIP_FILE" -d extracted_project
           fi
-          PROJECT_DIR=$(dirname "$(find . -maxdepth 4 -name gradlew | head -n 1)")
-          echo "PROJECT_DIR=$PROJECT_DIR"
+          GRADLEW_PATH=$(find . -maxdepth 6 -name "gradlew" | head -n 1)
+          if [ -z "$GRADLEW_PATH" ]; then
+            echo "ERROR: gradlew not found anywhere in repository."
+            find . -maxdepth 4
+            exit 1
+          fi
+          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          chmod +x "$PROJECT_DIR/gradlew"
+          chmod +x "$GRADLEW_PATH"
 
       - name: Build Debug APK
         run: |
-          cd "$PROJECT_DIR"
+          cd "${{ env.PROJECT_DIR }}"
           ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
@@ -45,3 +54,4 @@ jobs:
         with:
           name: app-debug
           path: "**/app/build/outputs/apk/debug/app-debug.apk"
+          if-no-files-found: error
