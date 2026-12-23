@@ -1,9 +1,14 @@
-name: Build APK
+
+name: Build Al Hawary APK
 
 on:
-  push:
-    branches: [ main ]
   workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - '**.zip'
+      - '.github/workflows/main.yml'
 
 jobs:
   build:
@@ -12,6 +17,61 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Inspect and Extract Project
+        shell: bash
+        run: |
+          set -e
+          mkdir -p extracted
+
+          echo "Repository contents:"
+          ls -la
+
+          FOUND=0
+
+          while IFS= read -r -d '' ZIP; do
+            echo "Extracting: $ZIP"
+            NAME=$(basename "$ZIP" .zip)
+            mkdir -p "extracted/$NAME"
+            unzip -q "$ZIP" -d "extracted/$NAME"
+            FOUND=1
+          done < <(find . -type f -iname "*.zip" -not -path "./.git/*" -print0)
+
+          if [ "$FOUND" -eq 0 ]; then
+            echo "No ZIP files found."
+          fi
+
+          echo "Extracted project contents:"
+          find extracted -maxdepth 4 -type f | head -200
+
+      - name: Locate Android Project
+        shell: bash
+        run: |
+          set -e
+
+          PROJECT_DIR=""
+
+          WRAPPER=$(find extracted -type f -name gradlew -print -quit)
+
+          if [ -n "$WRAPPER" ]; then
+            PROJECT_DIR=$(dirname "$WRAPPER")
+          else
+            SETTINGS=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) -print -quit)
+
+            if [ -n "$SETTINGS" ]; then
+              PROJECT_DIR=$(dirname "$SETTINGS")
+            fi
+          fi
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "ERROR: Android project not found."
+            echo "Available files:"
+            find . -maxdepth 5 -type f | head -300
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Found project: $PROJECT_DIR"
 
       - name: Setup Java
         uses: actions/setup-java@v4
@@ -22,36 +82,43 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.7'
 
-      - name: Locate or extract Android project
+      - name: Build Android APK
+        shell: bash
         run: |
-          echo "=== Repo root ==="
-          ls -la
-          ZIP_FILE=$(find . -maxdepth 4 -iname "*.zip" | head -n 1)
-          if [ -n "$ZIP_FILE" ]; then
-            echo "Found zip: $ZIP_FILE"
-            mkdir -p extracted_project
-            unzip -q -o "$ZIP_FILE" -d extracted_project
+          set -e
+          cd "$PROJECT_DIR"
+
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew --no-daemon assembleDebug
+          else
+            gradle --no-daemon assembleDebug
           fi
-          GRADLEW_PATH=$(find . -maxdepth 6 -name "gradlew" | head -n 1)
-          if [ -z "$GRADLEW_PATH" ]; then
-            echo "ERROR: gradlew not found anywhere in repository."
-            find . -maxdepth 4
+
+      - name: Collect APK
+        shell: bash
+        run: |
+          set -e
+          mkdir -p apk-output
+
+          APK=$(find extracted -type f \
+            -path "*/build/outputs/apk/debug/*.apk" \
+            -print -quit)
+
+          if [ -z "$APK" ]; then
+            echo "ERROR: APK was not generated."
+            find extracted -type f | head -300
             exit 1
           fi
-          PROJECT_DIR=$(dirname "$GRADLEW_PATH")
-          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          chmod +x "$GRADLEW_PATH"
 
-      - name: Build Debug APK
-        run: |
-          cd "${{ env.PROJECT_DIR }}"
-          ./gradlew assembleDebug --stacktrace
+          cp "$APK" apk-output/Al-Hawary.apk
+          echo "APK ready: $APK"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug
-          path: "**/app/build/outputs/apk/debug/app-debug.apk"
+          name: Al-Hawary-APK
+          path: apk-output/Al-Hawary.apk
           if-no-files-found: error
