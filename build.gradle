@@ -1,3 +1,7 @@
-plugins {
-    id 'com.android.application' version '8.7.3' apply false
-}
+      - name: Build Android APK
+        run: |
+          echo "Using PROJECT_DIR=${PROJECT_DIR:-.}"
+          cd "${PROJECT_DIR:-.}"
+          ls -la gradlew gradle/wrapper/gradle-wrapper.properties
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --stacktrace --no-daemon
