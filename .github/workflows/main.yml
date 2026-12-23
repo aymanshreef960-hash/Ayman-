@@ -8,9 +8,6 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: extracted/AlHawaryFresh
 
     steps:
       - name: Checkout repository
@@ -27,14 +24,24 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
+      - name: Extract and locate Android project
+        run: |
+          if [ -f "AlHawary_Fresh_Android_Project.zip" ]; then
+            mkdir -p extracted/AlHawaryFresh
+            unzip -q -o AlHawary_Fresh_Android_Project.zip -d extracted/AlHawaryFresh
+          fi
+          PROJECT_DIR=$(dirname "$(find . -maxdepth 4 -name gradlew | head -n 1)")
+          echo "PROJECT_DIR=$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          chmod +x "$PROJECT_DIR/gradlew"
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          cd "$PROJECT_DIR"
+          ./gradlew assembleDebug --stacktrace
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: app-debug
-          path: extracted/AlHawaryFresh/app/build/outputs/apk/debug/app-debug.apk
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
